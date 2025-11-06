@@ -1,74 +1,82 @@
-# Distributed Food Delivery Platform - Build and Run Script
+# ======================================================# 🚀 Distributed Food Delivery Platform - Build & Run# Location: zwiggy/backend/run.ps1# ======================================================
 
-Write-Host "=== Distributed Food Delivery Platform ===" -ForegroundColor Cyan
-Write-Host ""
+Write-Host "`nDistributed Food Delivery Platform`n" -ForegroundColor Cyan
 
-# Check if Java is installed
+# Check Java installation
 Write-Host "Checking Java installation..." -ForegroundColor Yellow
-try {
-    $javaVersion = java -version 2>&1 | Select-String "version"
-    Write-Host "Java found: $javaVersion" -ForegroundColor Green
-} catch {
-    Write-Host "Java not found. Please install Java 17 or higher." -ForegroundColor Red
-    exit 1
+$javaVersion = java -version 2>&1 | Select-String "version"
+if ($LASTEXITCODE -ne 0) {
+   Write-Host "Java not found. Please install Java 17 or higher." -ForegroundColor Red
+   exit 1
 }
+Write-Host "Java found: $javaVersion" -ForegroundColor Green
 
-# Create output directory
-Write-Host ""
-Write-Host "Creating output directory..." -ForegroundColor Yellow
+# Define Project Root (zwiggy/)
+# Since the script is in 'zwiggy/backend/', the root is the parent directory.
+$projectRoot = (Get-Item .).Parent.FullName
+Write-Host "Project Root set to: $projectRoot" -ForegroundColor DarkGray
+
+# Prepare directories in the Project Root (zwiggy/out, zwiggy/lib)
+Write-Host "`nPreparing build directories in '$projectRoot'..." -ForegroundColor Yellow
+Set-Location $projectRoot
+
 if (Test-Path "out") {
-    Remove-Item -Recurse -Force "out"
+   Remove-Item -Recurse -Force "out"
 }
 New-Item -ItemType Directory -Force -Path "out" | Out-Null
-Write-Host "Output directory created" -ForegroundColor Green
-
-# Download JSON library
-Write-Host ""
-Write-Host "Downloading JSON library..." -ForegroundColor Yellow
-$jsonUrl = "https://repo1.maven.org/maven2/org/json/json/20230227/json-20230227.jar"
-$jsonPath = "lib/json-20230227.jar"
 
 if (-not (Test-Path "lib")) {
-    New-Item -ItemType Directory -Force -Path "lib" | Out-Null
+   New-Item -ItemType Directory -Force -Path "lib" | Out-Null
 }
+Write-Host "Directories ready: out/ and lib/" -ForegroundColor Green
+
+# Ensure JSON library
+Write-Host "`nChecking JSON library..." -ForegroundColor Yellow
+$jsonUrl = "https://repo1.maven.org/maven2/org/json/json/20231013/json-20231013.jar"
+$jsonFile = "json-20231013.jar"
+$jsonPath = "lib/$jsonFile"
+$libPath = (Join-Path $projectRoot "lib")
 
 if (-not (Test-Path $jsonPath)) {
-    try {
-        Invoke-WebRequest -Uri $jsonUrl -OutFile $jsonPath
-        Write-Host "JSON library downloaded" -ForegroundColor Green
-    } catch {
-        Write-Host "Failed to download JSON library" -ForegroundColor Red
-        Write-Host "Please download manually from: $jsonUrl" -ForegroundColor Yellow
-        exit 1
-    }
-} else {
-    Write-Host "JSON library already exists" -ForegroundColor Green
+   Write-Host "Downloading org.json..." -ForegroundColor Yellow
+   Invoke-WebRequest -Uri $jsonUrl -OutFile (Join-Path $libPath $jsonFile) -UseBasicParsing
+    
+   if ($LASTEXITCODE -ne 0) {
+      Write-Host "Failed to download org.json library" -ForegroundColor Red
+      Write-Host "Please download manually from: $jsonUrl and place in $libPath" -ForegroundColor Yellow
+      exit 1
+   }
+   Write-Host "org.json downloaded" -ForegroundColor Green
+}
+else {
+   Write-Host "org.json already exists" -ForegroundColor Green
 }
 
 # Compile Java files
-Write-Host ""
-Write-Host "Compiling Java files..." -ForegroundColor Yellow
-$javaFiles = Get-ChildItem -Filter *.java | ForEach-Object { $_.Name }
-$classpath = "$jsonPath"
+Write-Host "`nCompiling Java files..." -ForegroundColor Yellow
 
-try {
-    javac -cp $classpath -d out $javaFiles
-    Write-Host "Compilation successful" -ForegroundColor Green
-} catch {
-    Write-Host "Compilation failed" -ForegroundColor Red
-    exit 1
+# Classpath using variable for cleaner syntax in the command
+$classpathCompiler = ".;lib/$jsonFile"
+
+# Find ALL Java files recursively within the 'backend' folder
+$javaFiles = Get-ChildItem -Recurse -Path "backend" -Filter *.java | ForEach-Object { $_.FullName }
+
+# Compile.
+javac -cp $classpathCompiler -d out $javaFiles
+
+if ($LASTEXITCODE -ne 0) {
+   Write-Host "Compilation failed" -ForegroundColor Red
+   exit 1
 }
+Write-Host "Compilation successful" -ForegroundColor Green
 
-# Run the application
-Write-Host ""
-Write-Host "Starting Distributed System..." -ForegroundColor Yellow
+# Run system
+Write-Host "`nStarting Distributed System..." -ForegroundColor Yellow
 Write-Host "----------------------------------------" -ForegroundColor Cyan
-Write-Host ""
 
-try {
-    java -cp "out;$classpath" backend.Main
-} catch {
-    Write-Host ""
-    Write-Host "Application crashed" -ForegroundColor Red
-    exit 1
-}
+# Reworked Classpath for Runtime: Separating components without quotes for robustness
+# Note: Windows path separator for Java classpath is ';'
+$runtimeClasspath = "out;lib/$jsonFile"
+
+# Run the Main class from the 'backend' package
+java -cp $runtimeClasspath backend.Main
